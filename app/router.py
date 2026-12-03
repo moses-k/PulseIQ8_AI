@@ -141,7 +141,7 @@ class Router:
     def available(self, spec: ModelSpec, installed: set[str] | None) -> tuple[bool, str]:
         p = self.s.providers[spec.provider]
         if not p.configured:
-            return False, "no API key"
+            return False, "no AWS credentials" if p.type == "bedrock" else "no API key"
         if p.type == "ollama" and installed is not None and spec.model not in installed:
             return False, f"not pulled (ollama pull {spec.model})"
         if self._open_until.get(spec.key, 0) > time.monotonic():
@@ -319,4 +319,9 @@ class Router:
                                                            "reason": self.available(fixed, installed)[1]},
                 "ollama_reachable": installed is not None, "ollama_url": ollama.base_url if ollama else None,
                 "ollama_error": self.ollama_error, "ollama_models": sorted(installed or []),
-                "data_policy": self.s.data_policy, "tiers": tiers}
+                "data_policy": self.s.data_policy, "tiers": tiers,
+                # false = only cloud providers configured (e.g. Amazon Bedrock only): Ollama being down doesn't matter
+                "uses_ollama": any(self.s.providers[m.provider].type == "ollama"
+                                   for t in self.s.tiers.values() for m in t.models)
+                               or (fixed is not None and self.s.providers[fixed.provider].type == "ollama"),
+                "fixed_provider_type": None if fixed is None else self.s.providers[fixed.provider].type}

@@ -19,13 +19,19 @@ def _expand(text: str) -> str:
 @dataclass(frozen=True)
 class Provider:
     name: str
-    type: str          # ollama | openai | anthropic | gemini
+    type: str          # ollama | openai | anthropic | gemini | bedrock
     base_url: str
     api_key: str = ""
+    region: str = ""   # bedrock: AWS region (eu-west-1 …)
+    use_iam: bool = False  # bedrock: sign with AWS IAM credentials (profile / env keys / instance role) instead of an API key
 
     @property
     def configured(self) -> bool:
-        return self.type == "ollama" or bool(self.api_key)
+        if self.type == "ollama":
+            return True
+        if self.type == "bedrock":
+            return bool(self.api_key) or self.use_iam
+        return bool(self.api_key)
 
 
 @dataclass(frozen=True)
@@ -75,10 +81,18 @@ def load(path: str | os.PathLike | None = None) -> Settings:
     svc, router = raw.get("service", {}) or {}, raw.get("router", {}) or {}
 
     providers = {
-        name: Provider(name=name, type=str(p.get("type", name)), base_url=str(p.get("base_url", "")).rstrip("/"),
-                       api_key=str(p.get("api_key") or ""))
+        name: Provider(name=name, type=str(p.get("type", name)), base_url=str(p.get("base_url") or "").rstrip("/"),
+                       api_key=str(p.get("api_key") or ""), region=str(p.get("region") or ""),
+                       use_iam=_bool(p.get("use_iam", False)))
         for name, p in (raw.get("providers") or {}).items()
     }
+    for name, pr in list(providers.items()):   # Bedrock: the endpoint follows the region unless set
+        if pr.type == "bedrock" and not pr.base_url:
+            region = pr.region or "eu-west-1"
+            providers[name] = Provider(name=pr.name, type=pr.type, base_url=f"https://bedrock-runtime.{region}.amazonaws.com",
+                                       api_key=pr.api_key, region=region, use_iam=pr.use_iam)
+    # PULSEIQ8_PROVIDERS=bedrock → only these providers are used (empty = all). E.g. Amazon Bedrock only, no Ollama.
+    only = {x.strip() for x in str(svc.get("providers") or os.environ.get("PULSEIQ8_PROVIDERS", "")).split(",") if x.strip()}
     tiers: dict[str, Tier] = {}
     for name in TIERS:
         t = (raw.get("tiers") or {}).get(name) or {}
@@ -87,6 +101,8 @@ def load(path: str | os.PathLike | None = None) -> Settings:
             model = str(m.get("model") or "").strip()
             if not model or m.get("provider") not in providers:
                 continue                       # empty name = switched off
+            if only and m["provider"] not in only:
+                continue                       # provider not in PULSEIQ8_PROVIDERS
             models.append(ModelSpec(tier=name, provider=m["provider"], model=model, context=int(m.get("context") or 8192),
                                     cloud=bool(m.get("cloud", False)), vision=bool(m.get("vision", False)),
                                     thinking=bool(m.get("thinking", False))))
@@ -100,7 +116,7 @@ def load(path: str | os.PathLike | None = None) -> Settings:
     keys = [part.strip() for k in keys for part in str(k).split(",") if part.strip()]
     fx = router.get("fixed") or {}
     fixed = None
-    if str(fx.get("model") or "").strip() and fx.get("provider") in providers:
+    if str(fx.get("model") or "").strip() and fx.get("provider") in providers and (not only or fx.get("provider") in only):
         ptype = providers[fx["provider"]].type
         fixed = ModelSpec(tier="fixed", provider=fx["provider"], model=str(fx["model"]).strip(),
                           context=int(fx.get("context") or 16384), cloud=ptype != "ollama", vision=True)

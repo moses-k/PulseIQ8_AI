@@ -1,4 +1,4 @@
-Nexora could use it to:
+CooPulseIQ_AI could use it to:
 - Write code from your instructions.
 - Analyze your existing Git repositories.
 - Explain unfamiliar codebases.
@@ -31,12 +31,12 @@ Actual speed depends on your CPU, GPU, memory bandwidth, quantization, context s
 
 
 
-Nexora multi-model AI architecture,
+CooPulseIQ_AI multi-model AI architecture,
 
 
 
-I would use DeepSeek Coder V2 16B as one of Nexora's local coding models, not the only AI brain.
-Nexora task	Model choice
+I would use DeepSeek Coder V2 16B as one of CooPulseIQ_AI's local coding models, not the only AI brain.
+CooPulseIQ_AI task	Model choice
 Coding and code analysis	DeepSeek Coder V2 16B
 General AI conversations	A general-purpose model
 Complex reasoning and planning	A stronger reasoning model

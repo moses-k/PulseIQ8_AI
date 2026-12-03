@@ -290,7 +290,7 @@ main{display:flex;flex-direction:column;min-width:0;height:100%;position:relativ
   ];
   const EFFORT = { low: { name: 'Low', tokens: 1024 }, medium: { name: 'Medium', tokens: 2048 }, high: { name: 'High', tokens: 4096 } };
   const SYS = {
-    chat: 'You are Nexora Intelligence inside PulseIQ8 AI, an assistant for Co-op Bank engineers and teams. Answer clearly; use Markdown and fenced code blocks with a language tag for code.',
+    chat: 'You are CooPulseIQ_AI Intelligence inside PulseIQ8 AI, an assistant for Co-op Bank engineers and teams. Answer clearly; use Markdown and fenced code blocks with a language tag for code.',
     code: 'You are a senior mobile and backend engineer (Swift / SwiftUI, Kotlin / Jetpack Compose, Java / Spring Boot, REST APIs) inside PulseIQ8 AI. Give precise, working code in fenced blocks with a language tag, prefer the smallest safe change, and mention tests.',
   };
   const state = {
@@ -328,9 +328,14 @@ main{display:flex;flex-direction:column;min-width:0;height:100%;position:relativ
     if (!key()) { $('status').innerHTML = '<span class="dot bad"></span>Add your API key in Customize'; return; }
     try {
       const s = await api('/v1/tiers'); state.status = s;
-      const fixed = s.routing === false ? (s.fixed_model || {}).model : null;
-      $('status').innerHTML = s.ollama_reachable ? `<span class="dot ok"></span>${esc(fixed ? fixed + ' · routing off' : 'Connected · routing on')}` : '<span class="dot bad"></span>Ollama not reachable';
-      $('status').title = s.ollama_reachable ? (s.ollama_url || '') : (s.ollama_error || '');
+      const fx = s.routing === false ? (s.fixed_model || {}) : null;
+      const PROVIDER = { bedrock: 'Amazon Bedrock', anthropic: 'Anthropic', openai: 'OpenAI', gemini: 'Gemini', ollama: 'Ollama' };
+      const label = fx ? `${fx.model} · ${PROVIDER[s.fixed_provider_type] || fx.provider} · routing off` : 'Connected · routing on';
+      // cloud only (e.g. Amazon Bedrock): Ollama doesn't matter — ready when the model has credentials
+      const ok = s.uses_ollama === false ? (fx ? fx.available !== false : Object.values(s.tiers || {}).some((t) => t.ready)) : s.ollama_reachable;
+      const why = s.uses_ollama === false ? (fx && fx.reason ? fx.reason : 'no model is ready — check the credentials in .env') : 'Ollama not reachable';
+      $('status').innerHTML = ok ? `<span class="dot ok"></span>${esc(label)}` : `<span class="dot bad"></span>${esc(why)}`;
+      $('status').title = s.uses_ollama === false ? label : (s.ollama_reachable ? (s.ollama_url || '') : (s.ollama_error || ''));
       renderPick();
     } catch (e) { $('status').innerHTML = `<span class="dot bad"></span>${esc(e.message)}`; }
   }
@@ -654,7 +659,7 @@ main{display:flex;flex-direction:column;min-width:0;height:100%;position:relativ
     const history = c.messages.filter((m) => !m.error).slice(-20).map((m) => ({ role: m.role, content: m.content, images: m === last ? (m.images || []).map(({ data, media_type }) => ({ data, media_type })) : [] }));
     const tier = state.mode === 'code' && state.tier === 'auto' ? 'coding' : state.tier;
     const p = proj(c.projectId);
-    const body = { messages: history, tier, task: state.mode === 'code' ? 'nexora.code' : 'nexora.chat', sensitive: state.local,
+    const body = { messages: history, tier, task: state.mode === 'code' ? 'coopulseiq_ai.code' : 'coopulseiq_ai.chat', sensitive: state.local,
       max_tokens: EFFORT[state.effort].tokens, system: SYS[state.mode] + (p ? `\nThis chat belongs to the project “${p.name}”.` : '') };
     let meta = null, error = null, raf = 0;
     const paint = () => { raf = 0; const el = $('liveAns'); if (el) { el.innerHTML = markdown(visible(state.busy.text)); scrollEnd(); } };

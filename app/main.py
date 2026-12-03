@@ -66,7 +66,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="PulseIQ8_AI", version=__version__, lifespan=lifespan,
-              description="Multi-model AI service for PulseIQ8 mobile analytics and Nexora: Fast, Coding, General, "
+              description="Multi-model AI service for PulseIQ8 mobile analytics and CooPulseIQ_AI: Fast, Coding, General, "
                           "Reasoning and Vision tiers with routing, fallback and escalation.")
 
 

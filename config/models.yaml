@@ -8,6 +8,8 @@ service:
   # local_first – try local (Ollama) models first, cloud only as a fallback, never for sensitive requests
   # cloud_ok    – use the order written below
   data_policy: ${PULSEIQ8_DATA_POLICY:-local_first}
+  # only these providers (comma-separated, empty = all), e.g. bedrock = Amazon Bedrock only, no local models
+  providers: "${PULSEIQ8_PROVIDERS:-}"
   request_timeout_seconds: ${PULSEIQ8_TIMEOUT:-300}
 
 router:
@@ -15,7 +17,7 @@ router:
   # false = NO routing: every request goes to the one model in `fixed` below (no fallback)
   enabled: ${PULSEIQ8_ROUTING:-true}
   fixed:
-    provider: ${PULSEIQ8_FIXED_PROVIDER:-ollama}      # ollama | anthropic | openai | gemini
+    provider: ${PULSEIQ8_FIXED_PROVIDER:-ollama}      # ollama | anthropic | openai | gemini | bedrock
     model: "${PULSEIQ8_FIXED_MODEL:-deepseek-coder-v2:16b}"
     context: ${PULSEIQ8_FIXED_CONTEXT:-16384}
   # ask the Fast model to classify a request when the rules are unsure (adds ~1 s)
@@ -41,6 +43,15 @@ providers:
     type: gemini
     base_url: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com}
     api_key: ${GEMINI_API_KEY:-}
+  # Amazon Bedrock (Nova …) through the Converse API. Auth: a Bedrock API key (AWS_BEARER_TOKEN_BEDROCK), or
+  # BEDROCK_USE_IAM=true to sign with AWS credentials (profile / keys / instance role; needs boto3 installed).
+  # Model ids: use the cross-region inference profile of your geography, e.g. eu.amazon.nova-2-lite-v1:0.
+  bedrock:
+    type: bedrock
+    region: ${AWS_REGION:-eu-west-1}
+    base_url: ${BEDROCK_BASE_URL:-}        # empty = https://bedrock-runtime.<region>.amazonaws.com
+    api_key: ${AWS_BEARER_TOKEN_BEDROCK:-}
+    use_iam: ${BEDROCK_USE_IAM:-false}
 
 tiers:
   fast:
@@ -50,6 +61,7 @@ tiers:
       - { provider: ollama, model: "${FAST_MODEL:-qwen3:4b}", context: ${FAST_CONTEXT:-32768} }
       - { provider: ollama, model: "${FAST_MODEL_2:-llama3.2:3b}", context: 8192 }
       - { provider: ollama, model: "${FAST_MODEL_3:-gemma3:4b}", context: 8192 }
+      - { provider: bedrock, model: "${BEDROCK_FAST_MODEL:-eu.amazon.nova-2-lite-v1:0}", context: 128000, cloud: true }
 
   coding:
     title: Coding AI
@@ -58,9 +70,10 @@ tiers:
       - { provider: ollama, model: "${CODING_MODEL:-deepseek-coder-v2:16b}", context: ${CODING_CONTEXT:-16384} }
       - { provider: ollama, model: "${CODING_MODEL_2:-qwen2.5-coder:14b}", context: 32768 }
       - { provider: anthropic, model: "${ANTHROPIC_CODING_MODEL:-}", context: 200000, cloud: true }
+      - { provider: bedrock, model: "${BEDROCK_CODING_MODEL:-eu.amazon.nova-2-lite-v1:0}", context: 300000, cloud: true }
 
   general:
-    title: Nexora Intelligence
+    title: CooPulseIQ_AI Intelligence
     summary: Conversation, research, business analysis, documents, planning, explanation, creative tasks
     models:
       - { provider: ollama, model: "${GENERAL_MODEL:-qwen3:8b}", context: ${GENERAL_CONTEXT:-32768} }
@@ -68,9 +81,10 @@ tiers:
       - { provider: anthropic, model: "${ANTHROPIC_GENERAL_MODEL:-}", context: 200000, cloud: true }
       - { provider: openai, model: "${OPENAI_GENERAL_MODEL:-}", context: 128000, cloud: true }
       - { provider: gemini, model: "${GEMINI_GENERAL_MODEL:-}", context: 1000000, cloud: true }
+      - { provider: bedrock, model: "${BEDROCK_GENERAL_MODEL:-eu.amazon.nova-2-lite-v1:0}", context: 300000, cloud: true }
 
   reasoning:
-    title: Nexora Reasoning
+    title: CooPulseIQ_AI Reasoning
     summary: Architecture, financial analysis, difficult debugging, multi-step plans, root cause, comparing solutions — only when needed
     models:
       - { provider: ollama, model: "${REASONING_MODEL:-qwen3:14b}", context: ${REASONING_CONTEXT:-32768}, thinking: true }
@@ -78,9 +92,10 @@ tiers:
       - { provider: anthropic, model: "${ANTHROPIC_REASONING_MODEL:-}", context: 200000, cloud: true }
       - { provider: openai, model: "${OPENAI_REASONING_MODEL:-}", context: 200000, cloud: true }
       - { provider: gemini, model: "${GEMINI_REASONING_MODEL:-}", context: 1000000, cloud: true }
+      - { provider: bedrock, model: "${BEDROCK_REASONING_MODEL:-eu.amazon.nova-2-lite-v1:0}", context: 300000, cloud: true }
 
   vision:
-    title: Nexora Vision
+    title: CooPulseIQ_AI Vision
     summary: Screenshots, UI analysis, document images, charts, OCR, visual troubleshooting
     models:
       - { provider: ollama, model: "${VISION_MODEL:-qwen2.5vl:7b}", context: 32768, vision: true }
@@ -88,3 +103,4 @@ tiers:
       - { provider: anthropic, model: "${ANTHROPIC_VISION_MODEL:-}", context: 200000, vision: true, cloud: true }
       - { provider: openai, model: "${OPENAI_VISION_MODEL:-}", context: 128000, vision: true, cloud: true }
       - { provider: gemini, model: "${GEMINI_VISION_MODEL:-}", context: 1000000, vision: true, cloud: true }
+      - { provider: bedrock, model: "${BEDROCK_VISION_MODEL:-eu.amazon.nova-2-lite-v1:0}", context: 300000, vision: true, cloud: true }

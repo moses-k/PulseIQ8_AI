@@ -17,7 +17,8 @@ INTERACTIVE = 0
 BACKGROUND = 1
 
 # tasks a person is actively waiting for
-_INTERACTIVE_TASKS = ("nexora.chat", "nexora.code", "analytics.ask", "analytics.session", "analytics.explain",
+_INTERACTIVE_TASKS = ("coopulseiq_ai.chat", "coopulseiq_ai.code", "nexora.chat", "nexora.code",  # old names still accepted
+                      "analytics.ask", "analytics.session", "analytics.explain",
                       "chat", "ask", "openai")
 
 priority: contextvars.ContextVar[int] = contextvars.ContextVar("pulseiq8_priority", default=INTERACTIVE)

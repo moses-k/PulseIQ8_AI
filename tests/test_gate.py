@@ -40,6 +40,6 @@ def test_cancelled_waiter_frees_nothing_twice():
 
 def test_priorities():
     assert gate.priority_for("analytics.ask") == gate.INTERACTIVE
-    assert gate.priority_for("nexora.chat") == gate.INTERACTIVE
+    assert gate.priority_for("coopulseiq_ai.chat") == gate.INTERACTIVE
     assert gate.priority_for("analytics.insights") == gate.BACKGROUND
     assert gate.priority_for("analytics.remedy") == gate.BACKGROUND

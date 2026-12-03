@@ -1,10 +1,12 @@
-"""Calls to the model providers: Ollama (local), Anthropic, OpenAI (and OpenAI-compatible), Google Gemini."""
+"""Calls to the model providers: Ollama (local), Anthropic, OpenAI (and OpenAI-compatible), Google Gemini,
+Amazon Bedrock (Nova, and the other Bedrock models, through the Converse API)."""
 from __future__ import annotations
 
 import json
 import os
 import re
 from dataclasses import dataclass
+from urllib.parse import quote
 
 import httpx
 
@@ -58,6 +60,8 @@ async def call(client: httpx.AsyncClient, provider: Provider, spec: ModelSpec, s
         return await _openai(client, provider, spec, system, messages, max_tokens, temperature, json_output, timeout)
     if kind == "gemini":
         return await _gemini(client, provider, spec, system, messages, max_tokens, temperature, json_output, timeout)
+    if kind == "bedrock":
+        return await _bedrock(client, provider, spec, system, messages, max_tokens, temperature, json_output, timeout)
     raise ProviderError(f"unknown provider type {kind}", retryable=False)
 
 
@@ -190,6 +194,78 @@ async def _gemini(client, p, spec, system, messages, max_tokens, temperature, js
         raise ProviderError(f"Gemini refused ({cand.get('finishReason')})")
     u = data.get("usageMetadata") or {}
     return Result(_clean(text), {"input_tokens": u.get("promptTokenCount", 0), "output_tokens": u.get("candidatesTokenCount", 0)})
+
+
+_IMAGE_FORMATS = {"image/png": "png", "image/jpeg": "jpeg", "image/jpg": "jpeg", "image/gif": "gif", "image/webp": "webp"}
+
+
+async def _bedrock(client, p, spec, system, messages, max_tokens, temperature, json_output, timeout) -> Result:
+    """Amazon Bedrock Converse API: POST {base_url}/model/{modelId}/converse. The model id may be a cross-region
+    inference profile (eu.amazon.nova-2-lite-v1:0). Auth: a Bedrock API key (Authorization: Bearer) or, with
+    use_iam, AWS SigV4 signing with the usual AWS credentials (needs boto3 / botocore installed)."""
+    msgs = []
+    for m in messages:
+        if m["role"] == "system":
+            continue
+        content = []
+        for i in m.get("images") or []:
+            fmt = _IMAGE_FORMATS.get(str(i.get("media_type", "")).lower())
+            if fmt:
+                content.append({"image": {"format": fmt, "source": {"bytes": i["data"]}}})   # base64 in JSON
+        text = m["content"] if isinstance(m["content"], str) else str(m["content"])
+        if text:
+            content.append({"text": text})
+        role = "assistant" if m["role"] == "assistant" else "user"
+        if msgs and msgs[-1]["role"] == role:          # Converse wants user / assistant turns to alternate
+            msgs[-1]["content"].extend(content)
+        else:
+            msgs.append({"role": role, "content": content})
+    sys_text = system or ""
+    if json_output:
+        sys_text = (sys_text + "\n\n" if sys_text else "") + "Answer with one JSON object only, no other text."
+    body = {"messages": msgs, "inferenceConfig": {"maxTokens": max_tokens, "temperature": temperature}}
+    if sys_text:
+        body["system"] = [{"text": sys_text}]
+    url = f"{p.base_url}/model/{quote(spec.model, safe='')}/converse"
+    payload = json.dumps(body).encode()
+    if p.api_key:
+        headers = {"Authorization": f"Bearer {p.api_key}", "Content-Type": "application/json", "Accept": "application/json"}
+    else:
+        headers = _bedrock_sigv4(p, url, payload)
+    try:
+        r = await client.post(url, content=payload, headers=headers, timeout=timeout)
+    except httpx.HTTPError as e:
+        raise ProviderError(f"Amazon Bedrock not reachable ({p.region or p.base_url}): {e.__class__.__name__}") from e
+    if r.status_code in (401, 403):
+        raise ProviderError(f"Amazon Bedrock refused the request ({r.status_code}): check the API key / IAM permission "
+                            f"bedrock:InvokeModel and that model access for {spec.model} is enabled in {p.region}. "
+                            f"{r.text[:200]}", retryable=False, status=r.status_code)
+    data = _check(r, "Amazon Bedrock")
+    parts = ((data.get("output") or {}).get("message") or {}).get("content") or []
+    text = "".join(c.get("text", "") for c in parts if "text" in c)
+    if not text and data.get("stopReason") in ("guardrail_intervened", "content_filtered"):
+        raise ProviderError(f"Amazon Bedrock refused ({data.get('stopReason')})")
+    u = data.get("usage") or {}
+    return Result(_clean(text), {"input_tokens": u.get("inputTokens", 0), "output_tokens": u.get("outputTokens", 0)})
+
+
+def _bedrock_sigv4(p: Provider, url: str, payload: bytes) -> dict:
+    """Signs a Bedrock request with the AWS credentials boto3 would use (env keys, AWS_PROFILE, SSO, instance role)."""
+    try:
+        from botocore.auth import SigV4Auth
+        from botocore.awsrequest import AWSRequest
+        from botocore.session import Session
+    except ImportError as e:
+        raise ProviderError("Amazon Bedrock: set AWS_BEARER_TOKEN_BEDROCK (a Bedrock API key), or install boto3 "
+                            "(pip install boto3) to sign with IAM credentials", retryable=False) from e
+    creds = Session().get_credentials()
+    if creds is None:
+        raise ProviderError("Amazon Bedrock: no AWS credentials found (AWS_ACCESS_KEY_ID / AWS_PROFILE / instance role) "
+                            "and no AWS_BEARER_TOKEN_BEDROCK", retryable=False)
+    req = AWSRequest(method="POST", url=url, data=payload,
+                     headers={"Content-Type": "application/json", "Accept": "application/json"})
+    SigV4Auth(creds.get_frozen_credentials(), "bedrock", p.region).add_auth(req)
+    return dict(req.headers.items())
 
 
 def _ollama_net_error(p: Provider, e: Exception, timeout: float) -> ProviderError:

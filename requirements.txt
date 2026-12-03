@@ -4,3 +4,5 @@ httpx==0.28.1
 pydantic==2.10.4
 pyyaml==6.0.2
 python-multipart==0.0.20
+# Amazon Bedrock with an AWS access key (BEDROCK_USE_IAM=true): signs the requests (SigV4)
+boto3>=1.35

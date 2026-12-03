@@ -1,14 +1,14 @@
 s# PulseIQ8_AI
 
-The AI service behind **PulseIQ8** mobile analytics (and the Nexora workspace). It is a separate service: PulseIQ8
+The AI service behind **PulseIQ8** mobile analytics (and the CooPulseIQ_AI workspace). It is a separate service: PulseIQ8
 talks to it over HTTP, and any other app can too. It routes every request to the right **model tier**, falls back
 when a model is down, escalates when an answer is not good enough, and keeps personal data away from cloud models.
 
 ```
 PulseIQ8 analytics (Spring Boot) ──HTTP /v1/chat──▶  PulseIQ8_AI (FastAPI, port 8091)
-Nexora / IDE / aider ───────────HTTP /v1/…──────▶     ├─ Router & orchestrator: rules · classifier · fallback · cascade · policies
+CooPulseIQ_AI / IDE / aider ───────────HTTP /v1/…──────▶     ├─ Router & orchestrator: rules · classifier · fallback · cascade · policies
                                                      ├─ Local AI: Ollama (private models)
-                                                     └─ Cloud AI (optional): Anthropic · OpenAI · Gemini
+                                                     └─ Cloud AI (optional): Anthropic · OpenAI · Gemini · Amazon Bedrock (Nova)
 ```
 
 ## Model tiers
@@ -17,9 +17,9 @@ Nexora / IDE / aider ───────────HTTP /v1/…────�
 |---|---|---|---|
 | 1 `fast` | Fast AI | quick answers, summaries, classification, intent, simple writing, chat titles | qwen3:4b → llama3.2:3b → gemma3:4b |
 | 2 `coding` | Coding AI | Swift/SwiftUI, Kotlin/Compose, Java/Spring Boot, APIs, debugging, refactoring, tests, reviews | deepseek-coder-v2:16b → qwen2.5-coder:14b |
-| 3 `general` | Nexora Intelligence | conversation, research, business analysis, documents, planning, explanation, creative | qwen3:8b → llama3.1:8b → cloud (if set) |
-| 4 `reasoning` | Nexora Reasoning | architecture, financial analysis, hard debugging, multi-step plans, root cause, comparing solutions — **only when needed** | qwen3:14b → deepseek-r1:14b → cloud (if set) |
-| 5 `vision` | Nexora Vision | screenshots, UI analysis, document images, charts, OCR, visual troubleshooting | qwen2.5vl:7b → gemma3:4b → cloud (if set) |
+| 3 `general` | CooPulseIQ_AI Intelligence | conversation, research, business analysis, documents, planning, explanation, creative | qwen3:8b → llama3.1:8b → cloud (if set) |
+| 4 `reasoning` | CooPulseIQ_AI Reasoning | architecture, financial analysis, hard debugging, multi-step plans, root cause, comparing solutions — **only when needed** | qwen3:14b → deepseek-r1:14b → cloud (if set) |
+| 5 `vision` | CooPulseIQ_AI Vision | screenshots, UI analysis, document images, charts, OCR, visual troubleshooting | qwen2.5vl:7b → gemma3:4b → cloud (if set) |
 
 All models are set in `config/models.yaml` / `.env`. Cloud models stay off until you give a key **and** a model name.
 
@@ -81,6 +81,23 @@ docker compose logs -f ollama-pull
 ```
 
 **Tests:** `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest && .venv/bin/pytest -q`
+
+## Amazon Bedrock (Amazon Nova)
+
+Bedrock is a cloud provider like the others (Converse API, `app/providers.py → _bedrock`). In `.env`:
+
+```
+AWS_REGION=eu-west-1                       # a region where Bedrock model access is enabled for your models
+AWS_BEARER_TOKEN_BEDROCK=…                 # Bedrock API key — or BEDROCK_USE_IAM=true (+ pip install boto3)
+BEDROCK_GENERAL_MODEL=eu.amazon.nova-2-lite-v1:0   # per tier: FAST / CODING / GENERAL / REASONING / VISION
+```
+
+- **As a fallback** (default `local_first`): local Ollama models answer first; Bedrock only when they fail, and never
+  for requests marked sensitive.
+- **Bedrock only**: `PULSEIQ8_ROUTING=false`, `PULSEIQ8_FIXED_PROVIDER=bedrock`,
+  `PULSEIQ8_FIXED_MODEL=eu.amazon.nova-2-lite-v1:0`, `PULSEIQ8_DATA_POLICY=cloud_ok`.
+- Use the cross-region inference profile id of your geography (`eu.` / `us.` / `global.` prefix).
+- Personal data is masked before any cloud call (`app/privacy.py`); production data still needs DPO approval.
 
 ## Connect PulseIQ8 analytics
 

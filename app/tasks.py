@@ -27,7 +27,7 @@ ANALYST = ("You are PulseIQ8 Intelligence, a senior mobile-banking product analy
 ENGINEER = ("You are a senior mobile and backend engineer (Swift / SwiftUI, Kotlin / Jetpack Compose, Java / Spring "
             "Boot, REST APIs). Be precise, show code when it helps, prefer the smallest safe change, and mention the "
             "tests that prove it.")
-ASSISTANT = ("You are Nexora Intelligence, a helpful, accurate assistant for a Kenyan bank's technology and business "
+ASSISTANT = ("You are CooPulseIQ_AI Intelligence, a helpful, accurate assistant for a Kenyan bank's technology and business "
              "teams. Be clear and concise; say when you are unsure.")
 
 TASKS: dict[str, Task] = {
